@@ -97,18 +97,19 @@ jobs:
             ResourceName: $(ExternalApiAppServiceName)
             Tenant: $(Tenant)
             IsMultiRepoCheckout: true
-        - template: azure-pipelines-templates/deploy/step/sql-dacpac-deploy.yml@das-platform-building-blocks
-          parameters:
-            AzureSubscription: ${{ parameters.ServiceConnection }}
-            ServerName: $(SharedSQLServerFQDN)
-            SqlUsername: $(SharedSQLServerUsername)
-            DacpacFile: $(Pipeline.Workspace)/DacpacArtifact/src/SFA.DAS.AssessorService.Database/bin/Output/SFA.DAS.AssessorService.Database.dacpac
-            DatabaseName: $(DatabaseName)
-            OverrideBlockOnPossibleDataLoss: ${{ parameters.OverrideBlockOnPossibleDataLoss }}
-            Environment: ${{ parameters.Environment }}
-            FailoverGroupName: $(SharedSQLServerFailoverGroupName)
-            SqlServerResourceGroupName: $(SharedEnvResourceGroup)
-            SharedSQLServerName: $(SharedSQLServerName)
+        - ${{ if notIn(parameters.Environment, 'TEST', 'TEST2') }}:
+          - template: azure-pipelines-templates/deploy/step/sql-dacpac-deploy.yml@das-platform-building-blocks
+            parameters:
+              AzureSubscription: ${{ parameters.ServiceConnection }}
+              ServerName: $(SharedSQLServerFQDN)
+              SqlUsername: $(SharedSQLServerUsername)
+              DacpacFile: $(Pipeline.Workspace)/DacpacArtifact/src/SFA.DAS.AssessorService.Database/bin/Output/SFA.DAS.AssessorService.Database.dacpac
+              DatabaseName: $(DatabaseName)
+              OverrideBlockOnPossibleDataLoss: ${{ parameters.OverrideBlockOnPossibleDataLoss }}
+              Environment: ${{ parameters.Environment }}
+              FailoverGroupName: $(SharedSQLServerFailoverGroupName)
+              SqlServerResourceGroupName: $(SharedEnvResourceGroup)
+              SharedSQLServerName: $(SharedSQLServerName)
         - template: azure-pipelines-templates/deploy/step/app-deploy.yml@das-platform-building-blocks
           parameters:
             ServiceConnection: ${{ parameters.ServiceConnection }}
