@@ -64,7 +64,8 @@ namespace SFA.DAS.AssessorService.Application.Events
                     AchievementDate = achievementDate.Value,
                     Outcome = outcome,
                     StandardName = updated.CertificateData.StandardName,
-                    CertificateId = updated.Id
+                    CertificateId = updated.Id,
+                    EmployerAccountId = learner.EmployerAccountId
                 });
             }
             catch (Exception ex)

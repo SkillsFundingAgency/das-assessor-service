@@ -79,6 +79,25 @@ namespace SFA.DAS.AssessorService.Application.UnitTests.Events
                 e.CertificateId == certificate.Id), It.IsAny<PublishOptions>()), Times.Once);
         }
 
+        [TestCase(12345L)]
+        [TestCase(null)]
+        public async Task WhenSubmitted_ThenEventContainsLearnerEmployerAccountId(long? employerAccountId)
+        {
+            // Arrange
+            _learnerRepository
+                .Setup(r => r.Get(Uln, StandardCode))
+                .ReturnsAsync(new Learner { ApprenticeshipId = ApprenticeshipId, EmployerAccountId = employerAccountId });
+            var certificate = BuildCertificate(CertificateStatus.Submitted, EpaOutcome.Pass, new DateTime(2024, 1, 1));
+
+            // Act
+            await _sut.PublishIfOutcomeRecorded(certificate, CertificateActions.Submit);
+
+            // Assert
+            _messageSession.Verify(m => m.Publish(It.Is<OutcomeRecordedEvent>(e =>
+                e.ApprenticeshipId == ApprenticeshipId &&
+                e.EmployerAccountId == employerAccountId), It.IsAny<PublishOptions>()), Times.Once);
+        }
+
         [Test]
         public async Task WhenSubmittedWithFailTwiceInARow_ThenEventIsPublishedEachTime()
         {
