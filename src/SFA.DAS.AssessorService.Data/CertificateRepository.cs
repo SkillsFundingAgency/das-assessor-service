@@ -516,6 +516,64 @@ namespace SFA.DAS.AssessorService.Data
             return certificate;
         }
 
+        public async Task<bool> TryRequestFirstPrint(Guid certificateId, CertificateSendTo sendTo, CertificatePrintAddress address, DateTime printRequestedAt, string printRequestedBy, string username)
+         {
+             return await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                var now = DateTime.UtcNow;
+
+                // Conditional update: SQL Server locks and updates the row in a single atomic statement, so
+                // concurrent first-print requests serialize here and only one can affect a row.
+                var rowsAffected = await _unitOfWork.AssessorDbContext.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE Certificates
+                    SET Status = {CertificateStatus.PrintRequested},
+                        PrintRequestedAt = {printRequestedAt},
+                        PrintRequestedBy = {printRequestedBy},
+                        ToBePrinted = NULL,
+                        BatchNumber = NULL,
+                        UpdatedBy = {username},
+                        UpdatedAt = {now}
+                    WHERE Id = {certificateId}
+                        AND Type = {CertificateTypes.Standard}
+                        AND Status = {CertificateStatus.Submitted}
+                        AND PrintRequestedAt IS NULL
+                        AND LatestEPAOutcome = {EpaOutcome.Pass}");
+
+                if (rowsAffected == 0)
+                {
+                    var exists = await GetCertificate<Certificate>(certificateId) != null;
+                    if (!exists)
+                    {
+                        throw new NotFoundException();
+                    }
+
+                    return false;
+                }
+
+                var certificate = await GetCertificate<Certificate>(certificateId);
+
+                var certificateData = CloneCertificateData(certificate.CertificateData);
+                certificateData.SendTo = sendTo;
+                certificateData.ContactName = address.ContactName;
+                certificateData.ContactOrganisation = address.ContactOrganisation;
+                certificateData.ContactAddLine1 = address.ContactAddLine1;
+                certificateData.ContactAddLine2 = address.ContactAddLine2;
+                certificateData.ContactAddLine3 = address.ContactAddLine3;
+                certificateData.ContactAddLine4 = address.ContactAddLine4;
+                certificateData.ContactPostCode = address.ContactPostCode;
+                certificateData.Department = null;
+
+                certificate.CertificateData = certificateData;
+
+                AddSingleCertificateLog(certificate.Id, "PrintRequest", certificate.Status, now,
+                    certificate.CertificateData, username, certificate.BatchNumber);
+
+                await _unitOfWork.AssessorDbContext.SaveChangesAsync();
+
+                return true;
+            });
+        }
+
         public async Task<FrameworkCertificate> UpdateFrameworkCertificate(FrameworkCertificate updatedCertificate, string username, string action)
         {
             var certificate = await GetCertificate<FrameworkCertificate>(updatedCertificate.Id)
