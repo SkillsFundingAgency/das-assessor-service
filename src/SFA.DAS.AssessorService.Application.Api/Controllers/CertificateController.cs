@@ -67,6 +67,8 @@ namespace SFA.DAS.AssessorService.Application.Api.Controllers
         [HttpPut("{id}/printrequest", Name = "RequestPrint")]
         [SwaggerResponse((int)HttpStatusCode.NoContent)]
         [SwaggerResponse((int)HttpStatusCode.BadRequest, Type = typeof(IDictionary<string, string>))]
+        [SwaggerResponse((int)HttpStatusCode.NotFound)]
+        [SwaggerResponse((int)HttpStatusCode.Conflict)]
         [SwaggerResponse((int)HttpStatusCode.InternalServerError, Type = typeof(ApiResponse))]
         public async Task<IActionResult> RequestPrint([FromRoute] Guid id, [FromBody] UpdateCertificatePrintRequestCommand command)
         {

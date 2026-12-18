@@ -7,6 +7,8 @@ using Moq;
 using NUnit.Framework;
 using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
 using SFA.DAS.AssessorService.Application.Api.Controllers;
+using SFA.DAS.AssessorService.Application.Exceptions;
+using SFA.DAS.AssessorService.Domain.Exceptions;
 
 namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Controllers.CertificateControllerTests
 {
@@ -20,7 +22,7 @@ namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Controllers.Certific
         {
             _mediator = new Mock<IMediator>();
             _mediator
-                .Setup(m => m.Send(It.IsAny<IRequest<Unit>>(), It.IsAny<CancellationToken>()))
+                .Setup(m => m.Send(It.IsAny<UpdateCertificatePrintRequestCommand>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Unit.Value);
 
             _controller = new CertificateController(_mediator.Object);
@@ -34,7 +36,6 @@ namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Controllers.Certific
             var cmd = new UpdateCertificatePrintRequestCommand
             {
                 Address = new CertificatePrintAddress { ContactName = "ABC" },
-                PrintRequestedAt = DateTime.UtcNow,
                 PrintRequestedBy = "User"
             };
 
@@ -44,6 +45,26 @@ namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Controllers.Certific
             // Assert
             Assert.IsNotNull(result, "Expected NoContentResult when print request is successful");
             _mediator.Verify(m => m.Send(It.Is<UpdateCertificatePrintRequestCommand>(c => c.CertificateId == id), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Test]
+        public void Then_NotFoundException_Is_Translated_To_ResourceNotFoundException()
+        {
+            _mediator
+                .Setup(m => m.Send(It.IsAny<UpdateCertificatePrintRequestCommand>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new NotFoundException());
+
+            Assert.ThrowsAsync<ResourceNotFoundException>(() => _controller.RequestPrint(Guid.NewGuid(), new UpdateCertificatePrintRequestCommand()));
+        }
+
+        [Test]
+        public void Then_CertificatePrintConflictException_Propagates_Unchanged()
+        {
+            _mediator
+                .Setup(m => m.Send(It.IsAny<UpdateCertificatePrintRequestCommand>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new CertificatePrintConflictException());
+
+            Assert.ThrowsAsync<CertificatePrintConflictException>(() => _controller.RequestPrint(Guid.NewGuid(), new UpdateCertificatePrintRequestCommand()));
         }
     }
 }
