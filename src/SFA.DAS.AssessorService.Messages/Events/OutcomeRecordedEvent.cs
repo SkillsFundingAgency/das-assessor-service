@@ -9,5 +9,7 @@ namespace SFA.DAS.AssessorService.Messages.Events
         public OutcomeType Outcome { get; set; }
         public string StandardName { get; set; }
         public Guid CertificateId { get; set; }
+        public long? EmployerAccountId { get; set; }
+        public string EmployerName { get; set; }
     }
 }
