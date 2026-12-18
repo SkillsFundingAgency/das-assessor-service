@@ -3,6 +3,7 @@ using FluentValidation.Results;
 using NUnit.Framework;
 using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
 using SFA.DAS.AssessorService.Application.Api.Validators;
+using SFA.DAS.AssessorService.Domain.JsonData;
 
 namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Validators.Certificates
 {
@@ -108,25 +109,91 @@ namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Validators.Certifica
         }
 
         [Test]
-        public void Validator_Should_Fail_When_PrintRequestedAt_Missing()
+        public void Validator_Should_Pass_And_Default_SendTo_To_Apprentice_When_SendTo_Omitted()
         {
-            // Arrange
             var cmd = new UpdateCertificatePrintRequestCommand
             {
-                CertificateId = Guid.NewGuid(),
-                Address = new CertificatePrintAddress
-                {
-                    ContactName = "Name",
-                    ContactAddLine1 = "Line1",
-                    ContactPostCode = "PC"
-                },
+                Address = new CertificatePrintAddress { ContactName = "Name", ContactAddLine1 = "Line1", ContactPostCode = "PC" },
+                PrintRequestedAt = DateTime.UtcNow,
                 PrintRequestedBy = "Apprentice"
             };
 
-            // Act
-            ValidationResult result = _validator.Validate(cmd);
+            Assert.AreEqual(CertificateSendTo.Apprentice, cmd.SendTo);
+            Assert.IsTrue(_validator.Validate(cmd).IsValid);
+        }
 
-            // Assert
+        [Test]
+        public void Validator_Should_Pass_For_Valid_Employer_Request()
+        {
+            var cmd = new UpdateCertificatePrintRequestCommand
+            {
+                SendTo = CertificateSendTo.Employer,
+                Address = new CertificatePrintAddress { ContactName = "Name", ContactOrganisation = "Org", ContactAddLine1 = "Line1", ContactPostCode = "PC" },
+                PrintRequestedAt = DateTime.UtcNow,
+                PrintRequestedBy = "Employer"
+            };
+
+            Assert.IsTrue(_validator.Validate(cmd).IsValid);
+        }
+
+        [Test]
+        public void Validator_Should_Fail_When_Employer_Organisation_Missing()
+        {
+            var cmd = new UpdateCertificatePrintRequestCommand
+            {
+                SendTo = CertificateSendTo.Employer,
+                Address = new CertificatePrintAddress { ContactName = "Name", ContactAddLine1 = "Line1", ContactPostCode = "PC" },
+                PrintRequestedAt = DateTime.UtcNow,
+                PrintRequestedBy = "Employer"
+            };
+
+            var result = _validator.Validate(cmd);
+
+            Assert.IsFalse(result.IsValid);
+            Assert.IsTrue(result.Errors.Exists(e => e.PropertyName == "Address.ContactOrganisation"));
+        }
+
+        [Test]
+        public void Validator_Should_Fail_When_ContactAddLine1_Missing()
+        {
+            var cmd = new UpdateCertificatePrintRequestCommand
+            {
+                Address = new CertificatePrintAddress { ContactName = "Name", ContactPostCode = "PC" },
+                PrintRequestedAt = DateTime.UtcNow,
+                PrintRequestedBy = "Apprentice"
+            };
+
+            var result = _validator.Validate(cmd);
+
+            Assert.IsFalse(result.IsValid);
+            Assert.IsTrue(result.Errors.Exists(e => e.PropertyName == "Address.ContactAddLine1"));
+        }
+
+        [Test]
+        public void Validator_Should_Fail_When_SendTo_Is_None()
+        {
+            var cmd = new UpdateCertificatePrintRequestCommand
+            {
+                SendTo = CertificateSendTo.None,
+                Address = new CertificatePrintAddress { ContactName = "Name", ContactAddLine1 = "Line1", ContactPostCode = "PC" },
+                PrintRequestedAt = DateTime.UtcNow,
+                PrintRequestedBy = "Apprentice"
+            };
+
+            Assert.IsFalse(_validator.Validate(cmd).IsValid);
+        }
+
+        [Test]
+        public void Validator_Should_Fail_When_PrintRequestedAt_Missing()
+        {
+            var cmd = new UpdateCertificatePrintRequestCommand
+            {
+                Address = new CertificatePrintAddress { ContactName = "Name", ContactAddLine1 = "Line1", ContactPostCode = "PC" },
+                PrintRequestedBy = "Apprentice"
+            };
+
+            var result = _validator.Validate(cmd);
+
             Assert.IsFalse(result.IsValid);
             Assert.IsTrue(result.Errors.Exists(e => e.PropertyName == "PrintRequestedAt"));
         }

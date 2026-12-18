@@ -34,6 +34,8 @@ namespace SFA.DAS.AssessorService.Application.Api.Middleware
                     context.Response.StatusCode = (int)HttpStatusCode.NotFound;
                 else if (ex is UnauthorisedException)
                     context.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+                else if (ex is CertificatePrintConflictException)
+                    context.Response.StatusCode = (int)HttpStatusCode.Conflict;
                 else
                 {
                     context.Response.StatusCode = 500;
