@@ -2,9 +2,9 @@
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Razor.TagHelpers;
+using SFA.DAS.AssessorService.Web.Constants;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -64,53 +64,56 @@ namespace SFA.DAS.AssessorService.Web.Extensions.TagHelpers
 
         public override async Task ProcessAsync(TagHelperContext context, TagHelperOutput output)
         {
-            using (var writer = new StringWriter())
+            if (SfaSortColumn.Equals(SfaTableSortColumn, StringComparison.InvariantCultureIgnoreCase))
             {
-                if (SfaSortColumn.Equals(SfaTableSortColumn, StringComparison.InvariantCultureIgnoreCase))
-                {
-                    var sortDirectionClass = SfaSortDirection == "Asc"
-                        ? "sorted-ascending"
-                        : "sorted-descending";
+                var sortDirectionClass = SfaSortDirection == SortOrder.Asc
+                    ? "sorted-ascending"
+                    : "sorted-descending";
 
-                    var classes = output.Attributes.FirstOrDefault(a => a.Name == "class")?.Value.ToString();
+                var classes = output.Attributes.FirstOrDefault(a => a.Name == "class")?.Value.ToString();
 
-                    output.Attributes.SetAttribute("class", 
-                        string.IsNullOrEmpty(classes)
-                            ? $"{sortDirectionClass}"
-                            : $"{sortDirectionClass} {classes}");
-                }
-
-                output.Attributes.Add(DataSortDirectionName, new HtmlString(ToogleSortDirection()));
-
-                var content = (await output.GetChildContentAsync()).GetContent();
-                var link = _generator.GenerateActionLink(ViewContext, content,
-                    AspAction, AspController, AspProtocol, AspHost, AspFragment,
-                    new
-                    {
-                        SortColumn = SfaSortColumn,
-                        SortDirection = ToogleSortDirection()
-                    },
-                    GetPassThroughAttributes(output));
-
-                link.WriteTo(writer, NullHtmlEncoder.Default);
-
-                output.TagName = null;
-                output.TagMode = TagMode.StartTagAndEndTag;
-                output.Content.Clear();
-                output.PostContent.SetHtmlContent(writer.ToString());
+                output.Attributes.SetAttribute("class",
+                    string.IsNullOrEmpty(classes)
+                        ? $"{sortDirectionClass}"
+                        : $"{sortDirectionClass} {classes}");
             }
+
+            var sortDirection = ToggleSortDirection();
+
+            output.Attributes.Add(DataSortDirectionName, sortDirection);
+
+            var content = await output.GetChildContentAsync();
+
+            var link = _generator.GenerateActionLink(ViewContext, string.Empty,
+                AspAction, AspController, AspProtocol, AspHost, AspFragment,
+                new
+                {
+                    SortColumn = SfaSortColumn,
+                    SortDirection = sortDirection
+                },
+                GetPassThroughAttributes(output));
+
+            link.InnerHtml.SetHtmlContent(content);
+
+            output.TagName = null;
+            output.TagMode = TagMode.StartTagAndEndTag;
+            output.Content.Clear();
+            output.PostContent.SetHtmlContent(link);
         }
 
-        private string ToogleSortDirection()
+        private string ToggleSortDirection()
         {
-            return SfaSortColumn == SfaTableSortColumn
-                ? SfaSortDirection == "Asc"
-                    ? "Desc"
-                    : "Asc"
-                : SfaSortDirection;
+            if (SfaSortColumn != SfaTableSortColumn)
+            {
+                return SfaSortDirection;
+            }
+
+            return SfaSortDirection == SortOrder.Asc
+                ? SortOrder.Desc
+                : SortOrder.Asc;
         }
 
-        private Dictionary<string, object> GetPassThroughAttributes(TagHelperOutput output)
+        private static Dictionary<string, object> GetPassThroughAttributes(TagHelperOutput output)
         {
             var passThroughAttributes = new Dictionary<string, object>();
             foreach (var attribute in output.Attributes)

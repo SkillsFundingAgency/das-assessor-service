@@ -70,7 +70,7 @@
                                     </dt>
                                     <dd class="govuk-summary-list__value">
                                         @{ var addressArray = new[] { organisation.Address?.Address1, organisation.Address?.City, organisation.Address.Postcode }; }
-                                        @Html.Raw(string.Join(", ", addressArray.Where(s => !string.IsNullOrEmpty(s))))
+                                        @string.Join(", ", addressArray.Where(s => !string.IsNullOrEmpty(s)))
                                     </dd>
                                     <dd class="govuk-summary-list__actions" />
                                 </div>
