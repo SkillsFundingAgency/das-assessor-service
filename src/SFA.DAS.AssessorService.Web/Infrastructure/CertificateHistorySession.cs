@@ -1,5 +1,6 @@
 ﻿using System;
 using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
+using SFA.DAS.AssessorService.Web.Constants;
 
 namespace SFA.DAS.AssessorService.Web.Infrastructure
 {
@@ -49,11 +50,14 @@ namespace SFA.DAS.AssessorService.Web.Infrastructure
         {
             get
             {
-                return _sessionService.Get(nameof(CertificateHistorySortDirection));
+                return SortOrder.Normalize(
+                    _sessionService.Get(nameof(CertificateHistorySortDirection)));
             }
             set
             {
-                _sessionService.Set(nameof(CertificateHistorySortDirection), value);
+                _sessionService.Set(
+                    nameof(CertificateHistorySortDirection),
+                    SortOrder.Normalize(value));
             }
         }
 

@@ -1,4 +1,5 @@
 ﻿using SFA.DAS.AssessorService.Api.Types.Models;
+using SFA.DAS.AssessorService.Web.Constants;
 using System;
 
 namespace SFA.DAS.AssessorService.Web.Infrastructure
@@ -117,11 +118,11 @@ namespace SFA.DAS.AssessorService.Web.Infrastructure
         {
             get
             {
-                return _sessionService.Get("ApprovedSortDirection");
+                return SortOrder.Normalize(_sessionService.Get("ApprovedSortDirection"));
             }
             set
             {
-                _sessionService.Set("ApprovedSortDirection", value);
+                _sessionService.Set("ApprovedSortDirection", SortOrder.Normalize(value));
             }
         }
 
@@ -165,11 +166,11 @@ namespace SFA.DAS.AssessorService.Web.Infrastructure
         {
             get
             {
-                return _sessionService.Get("InDevelopmentSortDirection");
+                return SortOrder.Normalize(_sessionService.Get("InDevelopmentSortDirection"));
             }
             set
             {
-                _sessionService.Set("InDevelopmentSortDirection", value);
+                _sessionService.Set("InDevelopmentSortDirection", SortOrder.Normalize(value));
             }
         }
 
@@ -213,11 +214,11 @@ namespace SFA.DAS.AssessorService.Web.Infrastructure
         {
             get
             {
-                return _sessionService.Get("ProposedSortDirection");
+                return SortOrder.Normalize(_sessionService.Get("ProposedSortDirection"));
             }
             set
             {
-                _sessionService.Set("ProposedSortDirection", value);
+                _sessionService.Set("ProposedSortDirection", SortOrder.Normalize(value));
             }
         }
     }
