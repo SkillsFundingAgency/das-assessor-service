@@ -58,7 +58,7 @@ namespace SFA.DAS.AssessorService.Application.Api.UnitTests.Middleware
             return context;
         }
 
-        private static async Task<string> ReadBody(HttpContext context)
+        private static async Task<string> ReadBody(DefaultHttpContext context)
         {
             context.Response.Body.Seek(0, SeekOrigin.Begin);
             return await new StreamReader(context.Response.Body).ReadToEndAsync();

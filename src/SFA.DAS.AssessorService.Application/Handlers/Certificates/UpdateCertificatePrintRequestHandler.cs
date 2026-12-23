@@ -7,7 +7,7 @@ using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
 using SFA.DAS.AssessorService.Application.Exceptions;
 using SFA.DAS.AssessorService.Data.Interfaces;
 using SFA.DAS.AssessorService.Domain.Consts;
-using SFA.DAS.AssessorService.Domain.Exceptions;
+using SFA.DAS.AssessorService.Domain.Entities;
 
 namespace SFA.DAS.AssessorService.Application.Handlers.Certificates
 {
@@ -34,13 +34,40 @@ namespace SFA.DAS.AssessorService.Application.Handlers.Certificates
 
             if (!accepted)
             {
-                _logger.LogInformation("Print request for certificate {CertificateId} to {SendTo} rejected; certificate is no longer eligible for a first print", request.CertificateId, request.SendTo);
+                var certificate = await _certificateRepository.GetCertificate<Certificate>(request.CertificateId);
+
+                _logger.LogInformation("Print request for certificate {CertificateId} to {SendTo} rejected: {Reason}", request.CertificateId, request.SendTo, GetRejectionReason(certificate));
                 throw new CertificatePrintConflictException();
             }
 
             _logger.LogInformation("Print request for certificate {CertificateId} to {SendTo} accepted", request.CertificateId, request.SendTo);
 
             return Unit.Value;
+        }
+
+        private static string GetRejectionReason(Certificate certificate)
+        {
+            if (certificate == null)
+            {
+                return "certificate could not be found";
+            }
+
+            if (certificate.PrintRequestedAt != null)
+            {
+                return $"print already requested at {certificate.PrintRequestedAt:O} by {certificate.PrintRequestedBy}";
+            }
+
+            if (!string.Equals(certificate.LatestEPAOutcome, EpaOutcome.Pass, StringComparison.InvariantCultureIgnoreCase))
+            {
+                return $"latest EPA outcome is {certificate.LatestEPAOutcome ?? "not set"}";
+            }
+
+            if (!string.Equals(certificate.Status, CertificateStatus.Submitted, StringComparison.InvariantCultureIgnoreCase))
+            {
+                return $"certificate status is {certificate.Status}";
+            }
+
+            return "certificate state changed during the request";
         }
     }
 }

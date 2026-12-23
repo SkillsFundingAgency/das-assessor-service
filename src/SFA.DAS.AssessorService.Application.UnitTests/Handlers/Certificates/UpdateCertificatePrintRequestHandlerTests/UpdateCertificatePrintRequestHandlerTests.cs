@@ -9,6 +9,8 @@ using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
 using SFA.DAS.AssessorService.Application.Exceptions;
 using SFA.DAS.AssessorService.Application.Handlers.Certificates;
 using SFA.DAS.AssessorService.Data.Interfaces;
+using SFA.DAS.AssessorService.Domain.Consts;
+using SFA.DAS.AssessorService.Domain.Entities;
 using SFA.DAS.AssessorService.Domain.JsonData;
 
 namespace SFA.DAS.AssessorService.Application.UnitTests.Handlers.Certificates.UpdateCertificatePrintRequestHandlerTests
@@ -34,17 +36,39 @@ namespace SFA.DAS.AssessorService.Application.UnitTests.Handlers.Certificates.Up
             repository.VerifyAll();
         }
 
-        [Test]
-        public void WhenRepositoryRejects_ThenThrowsCertificatePrintConflictException()
+        [TestCase("2025-01-01", CertificateStatus.PrintRequested, EpaOutcome.Pass, "print already requested")]
+        [TestCase(null, CertificateStatus.Submitted, EpaOutcome.Fail, "latest EPA outcome is Fail")]
+        [TestCase(null, CertificateStatus.Draft, EpaOutcome.Pass, "certificate status is Draft")]
+        public void WhenRepositoryRejects_ThenLogsReasonAndThrowsCertificatePrintConflictException(string printRequestedAt, string status, string epaOutcome, string expectedReason)
         {
+            var id = Guid.NewGuid();
+            var certificate = new Certificate
+            {
+                Id = id,
+                Status = status,
+                PrintRequestedAt = printRequestedAt == null ? null : DateTime.Parse(printRequestedAt)
+            };
+            typeof(CertificateBase).GetProperty(nameof(CertificateBase.LatestEPAOutcome)).SetValue(certificate, epaOutcome);
+
             var repository = new Mock<ICertificateRepository>();
             repository
                 .Setup(r => r.TryRequestFirstPrint(It.IsAny<Guid>(), It.IsAny<CertificateSendTo>(), It.IsAny<CertificatePrintAddress>(), It.IsAny<DateTime>(), It.IsAny<string>(), It.IsAny<string>()))
                 .ReturnsAsync(false);
+            repository
+                .Setup(r => r.GetCertificate<Certificate>(id, false))
+                .ReturnsAsync(certificate);
+            var logger = new Mock<ILogger<UpdateCertificatePrintRequestHandler>>();
 
-            var sut = new UpdateCertificatePrintRequestHandler(repository.Object, Mock.Of<ILogger<UpdateCertificatePrintRequestHandler>>());
+            var sut = new UpdateCertificatePrintRequestHandler(repository.Object, logger.Object);
 
-            Assert.ThrowsAsync<CertificatePrintConflictException>(() => sut.Handle(CreateRequest(Guid.NewGuid(), CertificateSendTo.Apprentice, "Apprentice"), CancellationToken.None));
+            var ex = Assert.ThrowsAsync<CertificatePrintConflictException>(() => sut.Handle(CreateRequest(id, CertificateSendTo.Apprentice, "Apprentice"), CancellationToken.None));
+            ex.Message.Should().Be(new CertificatePrintConflictException().Message);
+            logger.Verify(l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) => v.ToString().Contains(expectedReason)),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
         }
 
         private static UpdateCertificatePrintRequestCommand CreateRequest(Guid id, CertificateSendTo sendTo, string requestedBy) =>
