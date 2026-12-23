@@ -1,34 +1,109 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
-using MediatR;
+using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Moq;
 using NUnit.Framework;
-using FluentAssertions;
 using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
+using SFA.DAS.AssessorService.Application.Exceptions;
 using SFA.DAS.AssessorService.Application.Handlers.Certificates;
 using SFA.DAS.AssessorService.Data.Interfaces;
 using SFA.DAS.AssessorService.Domain.Consts;
 using SFA.DAS.AssessorService.Domain.Entities;
+using SFA.DAS.AssessorService.Domain.JsonData;
 
 namespace SFA.DAS.AssessorService.Application.UnitTests.Handlers.Certificates.UpdateCertificatePrintRequestHandlerTests
 {
     [TestFixture]
     public class UpdateCertificatePrintRequestHandlerTests
     {
-        private readonly Guid CertificateId = Guid.NewGuid();
+        [TestCase(CertificateSendTo.Apprentice, "Apprentice")]
+        [TestCase(CertificateSendTo.Employer, "Employer")]
+        public async Task WhenRepositoryAccepts_ThenReturnsUnitValue(CertificateSendTo sendTo, string requestedBy)
+        {
+            var id = Guid.NewGuid();
+            var request = CreateRequest(id, sendTo, requestedBy);
+            var repository = new Mock<ICertificateRepository>();
+            repository
+                .Setup(r => r.TryRequestFirstPrint(id, sendTo, request.Address, request.PrintRequestedAt, requestedBy, request.Address.ContactName))
+                .ReturnsAsync(true);
+
+            var result = await new UpdateCertificatePrintRequestHandler(repository.Object, Mock.Of<ILogger<UpdateCertificatePrintRequestHandler>>())
+                .Handle(request, CancellationToken.None);
+
+            result.Should().Be(MediatR.Unit.Value);
+            repository.VerifyAll();
+        }
+
+        [TestCase("2025-01-01", CertificateStatus.PrintRequested, EpaOutcome.Pass, "print already requested")]
+        [TestCase(null, CertificateStatus.Submitted, EpaOutcome.Fail, "latest EPA outcome is Fail")]
+        [TestCase(null, CertificateStatus.Draft, EpaOutcome.Pass, "certificate status is Draft")]
+        [TestCase(null, CertificateStatus.Submitted, EpaOutcome.Pass, "certificate state changed during the request")]
+        public void WhenRepositoryRejects_ThenLogsReasonAndThrowsCertificatePrintConflictException(string printRequestedAt, string status, string epaOutcome, string expectedReason)
+        {
+            var id = Guid.NewGuid();
+            var certificate = new Certificate
+            {
+                Id = id,
+                Status = status,
+                PrintRequestedAt = printRequestedAt == null ? null : DateTime.Parse(printRequestedAt)
+            };
+            typeof(CertificateBase).GetProperty(nameof(CertificateBase.LatestEPAOutcome)).SetValue(certificate, epaOutcome);
+
+            var repository = new Mock<ICertificateRepository>();
+            repository
+                .Setup(r => r.TryRequestFirstPrint(It.IsAny<Guid>(), It.IsAny<CertificateSendTo>(), It.IsAny<CertificatePrintAddress>(), It.IsAny<DateTime>(), It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(false);
+            repository
+                .Setup(r => r.GetCertificate<Certificate>(id, false))
+                .ReturnsAsync(certificate);
+            var logger = new Mock<ILogger<UpdateCertificatePrintRequestHandler>>();
+
+            var sut = new UpdateCertificatePrintRequestHandler(repository.Object, logger.Object);
+
+            var ex = Assert.ThrowsAsync<CertificatePrintConflictException>(() => sut.Handle(CreateRequest(id, CertificateSendTo.Apprentice, "Apprentice"), CancellationToken.None));
+            ex.Message.Should().Be(new CertificatePrintConflictException().Message);
+            logger.Verify(l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) => v.ToString().Contains(expectedReason)),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
+        }
 
         [Test]
-        public async Task WhenValidRequest_ThenUpdatesCertificateAndLogs()
+        public void WhenRepositoryRejectsAndCertificateDoesNotExist_ThenLogsReasonAndThrowsCertificatePrintConflictException()
         {
-            // Arrange
-            var fixture = new TheFixture().WithCertificate(CertificateId, EpaOutcome.Pass, CertificateStatus.Submitted);
-            var request = new UpdateCertificatePrintRequestCommand
+            var id = Guid.NewGuid();
+            var repository = new Mock<ICertificateRepository>();
+            repository
+                .Setup(r => r.TryRequestFirstPrint(It.IsAny<Guid>(), It.IsAny<CertificateSendTo>(), It.IsAny<CertificatePrintAddress>(), It.IsAny<DateTime>(), It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(false);
+            repository
+                .Setup(r => r.GetCertificate<Certificate>(id, false))
+                .ReturnsAsync((Certificate)null);
+            var logger = new Mock<ILogger<UpdateCertificatePrintRequestHandler>>();
+            var sut = new UpdateCertificatePrintRequestHandler(repository.Object, logger.Object);
+
+            Assert.ThrowsAsync<CertificatePrintConflictException>(() =>
+                sut.Handle(CreateRequest(id, CertificateSendTo.Apprentice, "Apprentice"), CancellationToken.None));
+
+            logger.Verify(l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) => v.ToString().Contains("certificate could not be found")),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
+        }
+
+        private static UpdateCertificatePrintRequestCommand CreateRequest(Guid id, CertificateSendTo sendTo, string requestedBy) =>
+            new UpdateCertificatePrintRequestCommand
             {
-                CertificateId = CertificateId,
-                PrintRequestedAt = new DateTime(2021, 1, 1),
-                PrintRequestedBy = "Apprentice",
+                CertificateId = id,
+                PrintRequestedBy = requestedBy,
+                PrintRequestedAt = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+                SendTo = sendTo,
                 Address = new CertificatePrintAddress
                 {
                     ContactName = "Contact Name",
@@ -37,89 +112,5 @@ namespace SFA.DAS.AssessorService.Application.UnitTests.Handlers.Certificates.Up
                     ContactPostCode = "PC"
                 }
             };
-
-            // Act
-            await fixture.Handle(request);
-
-            // Assert
-            fixture.VerifyUpdated(request);
-        }
-
-        [TestCase(EpaOutcome.Fail, CertificateStatus.Submitted, null, TestName = "WhenEpaOutcomeIsNotPass_ThenThrowsArgumentException")]
-        [TestCase(EpaOutcome.Pass, CertificateStatus.Draft, null, TestName = "WhenStatusIsNotSubmitted_ThenThrowsArgumentException")]
-        public void WhenCertificateIsNotInValidState_ThenThrowsArgumentException(string epaOutcome, string status, string printRequestedAt)
-        {
-            // Arrange
-            var fixture = new TheFixture().WithCertificate(CertificateId, epaOutcome, status, printRequestedAt != null ? DateTime.Parse(printRequestedAt) : (DateTime?)null);
-            var request = new UpdateCertificatePrintRequestCommand
-            {
-                CertificateId = CertificateId,
-                PrintRequestedAt = new DateTime(2021, 1, 1),
-                PrintRequestedBy = "Apprentice",
-                Address = new CertificatePrintAddress
-                {
-                    ContactName = "Contact Name",
-                    ContactOrganisation = "Org",
-                    ContactAddLine1 = "Line1",
-                    ContactPostCode = "PC"
-                }
-            };
-
-            // Act & Assert
-            Assert.ThrowsAsync<ArgumentException>(() => fixture.Handle(request));
-        }
-
-        private class TheFixture
-        {
-            private Mock<IMediator> _mediator;
-            private Mock<ICertificateRepository> _certificateRepository;
-            private UpdateCertificatePrintRequestHandler _sut;
-            private Certificate _certificate;
-
-
-            public TheFixture()
-            {
-                _mediator = new Mock<IMediator>();
-                _certificateRepository = new Mock<ICertificateRepository>();
-                _sut = new UpdateCertificatePrintRequestHandler(_mediator.Object, _certificateRepository.Object, new Mock<ILogger<UpdateCertificatePrintRequestHandler>>().Object);
-            }
-
-            public TheFixture WithCertificate(Guid id, string latestEpaOutcome, string status, DateTime? printRequestedAt = null)
-            {
-                _certificate = new Certificate
-                {
-                    Id = id,
-                    Status = status,
-                    PrintRequestedAt = printRequestedAt,
-                    CertificateData = new Domain.JsonData.CertificateData
-                    {
-                        EpaDetails = new Domain.JsonData.EpaDetails { LatestEpaOutcome = latestEpaOutcome }
-                    }
-                };
-
-                typeof(CertificateBase)
-                    .GetProperty(nameof(CertificateBase.LatestEPAOutcome))
-                    .SetValue(_certificate, latestEpaOutcome);
-
-                _mediator.Setup(m => m.Send(It.Is<GetCertificateRequest>(r => r.CertificateId == id), It.IsAny<CancellationToken>())).ReturnsAsync(_certificate);
-                return this;
-            }
-
-            public async Task Handle(UpdateCertificatePrintRequestCommand request)
-            {
-                await _sut.Handle(request, CancellationToken.None);
-            }
-
-            public void VerifyUpdated(UpdateCertificatePrintRequestCommand request)
-            {
-                _certificate.Should().NotBeNull();
-                _certificate.PrintRequestedAt.Should().Be(request.PrintRequestedAt);
-                _certificate.PrintRequestedBy.Should().Be(request.PrintRequestedBy);
-                _certificate.Status.Should().Be(CertificateStatus.PrintRequested);
-                _certificate.CertificateData.ContactName.Should().Be(request.Address.ContactName);
-                _certificate.CertificateData.ContactAddLine1.Should().Be(request.Address.ContactAddLine1);
-                _certificate.CertificateData.ContactPostCode.Should().Be(request.Address.ContactPostCode);
-            }
-        }
     }
 }

@@ -55,8 +55,8 @@ namespace SFA.DAS.AssessorService.Application.Events
                     return;
                 }
 
-                _logger.LogInformation("Publishing OutcomeRecordedEvent for certificate {CertificateId}, apprenticeship {ApprenticeshipId}, outcome {Outcome}",
-                    updated.Id, learner.ApprenticeshipId, outcome);
+                _logger.LogInformation("Publishing OutcomeRecordedEvent for certificate {CertificateId}, apprenticeship {ApprenticeshipId}, outcome {Outcome}, EmployerAccountId {EmployerAccountId}, EmployerName {EmployerName}",
+                    updated.Id, learner.ApprenticeshipId, outcome, learner.EmployerAccountId, learner.EmployerName);
 
                 await _messageSession.Publish(new OutcomeRecordedEvent
                 {
@@ -64,7 +64,9 @@ namespace SFA.DAS.AssessorService.Application.Events
                     AchievementDate = achievementDate.Value,
                     Outcome = outcome,
                     StandardName = updated.CertificateData.StandardName,
-                    CertificateId = updated.Id
+                    CertificateId = updated.Id,
+                    EmployerAccountId = learner.EmployerAccountId,
+                    EmployerName = learner.EmployerName                
                 });
             }
             catch (Exception ex)

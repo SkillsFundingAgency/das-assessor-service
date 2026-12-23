@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using SFA.DAS.AssessorService.Domain.DTOs;
 using SFA.DAS.AssessorService.Domain.DTOs.Certificate;
 using SFA.DAS.AssessorService.Domain.Entities;
+using SFA.DAS.AssessorService.Domain.JsonData;
 using SFA.DAS.AssessorService.Domain.Paging;
 using SFA.DAS.AssessorService.Api.Types.Models.Certificates;
 
@@ -40,6 +41,8 @@ namespace SFA.DAS.AssessorService.Data.Interfaces
         Task UpdateCertificatesReadyToPrintInBatch(Guid[] certificateIds, int batchNumber);
 
         Task<Certificate> UpdateStandardCertificate(Certificate updatedCertificate, string username, string action, bool updateLog = true, string reasonForChange = null);
+
+        Task<bool> TryRequestFirstPrint(Guid certificateId, CertificateSendTo sendTo, CertificatePrintAddress address, DateTime printRequestedAt, string printRequestedBy, string username);
 
         Task<FrameworkCertificate> UpdateFrameworkCertificate(FrameworkCertificate updatedCertificate, string username, string action);
 
