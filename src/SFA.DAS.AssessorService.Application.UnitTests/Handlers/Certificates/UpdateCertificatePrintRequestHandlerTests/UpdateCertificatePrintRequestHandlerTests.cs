@@ -39,6 +39,7 @@ namespace SFA.DAS.AssessorService.Application.UnitTests.Handlers.Certificates.Up
         [TestCase("2025-01-01", CertificateStatus.PrintRequested, EpaOutcome.Pass, "print already requested")]
         [TestCase(null, CertificateStatus.Submitted, EpaOutcome.Fail, "latest EPA outcome is Fail")]
         [TestCase(null, CertificateStatus.Draft, EpaOutcome.Pass, "certificate status is Draft")]
+        [TestCase(null, CertificateStatus.Submitted, EpaOutcome.Pass, "certificate state changed during the request")]
         public void WhenRepositoryRejects_ThenLogsReasonAndThrowsCertificatePrintConflictException(string printRequestedAt, string status, string epaOutcome, string expectedReason)
         {
             var id = Guid.NewGuid();
@@ -67,6 +68,31 @@ namespace SFA.DAS.AssessorService.Application.UnitTests.Handlers.Certificates.Up
                 LogLevel.Information,
                 It.IsAny<EventId>(),
                 It.Is<It.IsAnyType>((v, _) => v.ToString().Contains(expectedReason)),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
+        }
+
+        [Test]
+        public void WhenRepositoryRejectsAndCertificateDoesNotExist_ThenLogsReasonAndThrowsCertificatePrintConflictException()
+        {
+            var id = Guid.NewGuid();
+            var repository = new Mock<ICertificateRepository>();
+            repository
+                .Setup(r => r.TryRequestFirstPrint(It.IsAny<Guid>(), It.IsAny<CertificateSendTo>(), It.IsAny<CertificatePrintAddress>(), It.IsAny<DateTime>(), It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(false);
+            repository
+                .Setup(r => r.GetCertificate<Certificate>(id, false))
+                .ReturnsAsync((Certificate)null);
+            var logger = new Mock<ILogger<UpdateCertificatePrintRequestHandler>>();
+            var sut = new UpdateCertificatePrintRequestHandler(repository.Object, logger.Object);
+
+            Assert.ThrowsAsync<CertificatePrintConflictException>(() =>
+                sut.Handle(CreateRequest(id, CertificateSendTo.Apprentice, "Apprentice"), CancellationToken.None));
+
+            logger.Verify(l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) => v.ToString().Contains("certificate could not be found")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
         }
